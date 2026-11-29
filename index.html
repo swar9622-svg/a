@@ -59,7 +59,8 @@ h1 em { color: var(--green); font-style: normal; }
 .heading-copy p { margin: 4px 0 0; color: var(--muted); font-size: 12px; line-height: 1.6; }
 .key-progress { color: var(--muted); font-size: 13px; white-space: nowrap; }
 .key-progress strong { color: var(--green); font-size: 20px; }
-.key-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 9px; }
+.key-grid { display: block; column-count: 3; column-gap: 9px; }
+.key-grid > .key-item { break-inside: avoid; -webkit-column-break-inside: avoid; margin-bottom: 9px; }
 .key-item { min-width: 0; display: flex; align-items: center; gap: 8px; padding: 8px 9px; border: 1px solid var(--line); border-radius: 12px; transition: border-color .18s, background .18s; }
 .key-item.is-set { background: #f7fbf8; border-color: #d2e7dc; }
 .question-number { width: 25px; height: 25px; flex: 0 0 25px; display: grid; place-items: center; color: #76827c; background: var(--surface-soft); border-radius: 8px; font-size: 11px; font-weight: 750; }
@@ -175,7 +176,8 @@ h1 em { color: var(--green); font-style: normal; }
 @media (min-width: 760px) {
   .shell { width: min(100% - 64px, 950px); }
   .intro { padding-top: 67px; }
-  .key-grid { grid-template-columns: repeat(4,minmax(0,1fr)); gap: 10px; }
+  .key-grid { column-count: 4; column-gap: 10px; }
+  .key-grid > .key-item { margin-bottom: 10px; }
   .key-item { padding: 8px 10px; }
   .result-body { grid-template-columns: 145px minmax(0,1fr); }
   .result-preview { width: 145px; height: auto; aspect-ratio: auto; }
@@ -192,7 +194,8 @@ h1 em { color: var(--green); font-style: normal; }
   .intro > p { font-size: 14px; }
   .panel { padding: 20px 15px; border-radius: 18px; margin-top: 13px; }
   .panel-heading { margin-bottom: 16px; }
-  .key-grid { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 7px; }
+  .key-grid { column-count: 2; column-gap: 7px; }
+  .key-grid > .key-item { margin-bottom: 7px; }
   .key-item { padding: 6px; gap: 5px; }
   .question-number { width: 23px; height: 23px; flex-basis: 23px; }
   .option-choice { height: 27px; font-size: 11px; }
@@ -242,8 +245,8 @@ h1 em { color: var(--green); font-style: normal; }
   .builder-actions .button { width: 100%; }
 }
 
-.key-grid[data-options="5"], .key-grid[data-options="6"] { grid-template-columns: 1fr; }
-@media (min-width: 760px) { .key-grid[data-options="5"], .key-grid[data-options="6"] { grid-template-columns: repeat(3,minmax(0,1fr)); } }
+.key-grid[data-options="5"], .key-grid[data-options="6"] { column-count: 1; }
+@media (min-width: 760px) { .key-grid[data-options="5"], .key-grid[data-options="6"] { column-count: 3; } }
 .exam-meta{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
 .exam-meta label{display:flex;flex-direction:column;gap:4px;font-size:11px;color:var(--muted);flex:1 1 140px}
 .exam-meta input{min-height:38px;padding:0 10px;border:1px solid var(--line);border-radius:10px;font-size:13px}
@@ -292,7 +295,7 @@ h1 em { color: var(--green); font-style: normal; }
           </div>
         </div>
         <div class="form-builder-controls">
-          <label class="builder-field" for="questionCount"><span>عدد الأسئلة</span><input id="questionCount" type="number" min="1" max="100" step="1" value="12" inputmode="numeric" /></label>
+          <label class="builder-field" for="questionCount"><span>عدد الأسئلة</span><input id="questionCount" type="number" min="1" max="100" step="1" value="14" inputmode="numeric" /></label>
           <label class="builder-field" for="columnCount"><span>عدد الأعمدة</span><select id="columnCount"><option value="1">عمود واحد</option><option value="2" selected>عمودان</option><option value="3">٣ أعمدة</option><option value="4">٤ أعمدة</option></select></label>
           <label class="builder-field" for="optionCount"><span>الخيارات لكل سؤال</span><select id="optionCount"><option value="2">خياران</option><option value="3">٣ خيارات</option><option value="4" selected>٤ خيارات</option><option value="5">٥ خيارات</option><option value="6">٦ خيارات</option></select></label>
         </div>
@@ -318,9 +321,9 @@ h1 em { color: var(--green); font-style: normal; }
             <h2 id="key-title">نموذج الإجابة</h2>
             <p>اختر الإجابة الصحيحة لكل سؤال.</p>
           </div>
-          <div class="key-progress"><strong id="keyProgress">٠</strong><span> / ١٢</span></div>
+          <div class="key-progress"><strong id="keyProgress">٠</strong><span> / ١٤</span></div>
         </div>
-        <div id="answerKey" class="key-grid" role="group" aria-label="مفتاح الإجابة، 12 سؤالًا"></div>
+        <div id="answerKey" class="key-grid" role="group" aria-label="مفتاح الإجابة، 14 سؤالًا"></div>
         <div class="exam-meta">
           <label>عنوان الاختبار (يظهر في PDF)<input id="examTitle" type="text" maxlength="80" placeholder="مثال: اختبار الفصل الأول" /></label>
           <label>الدرجة الكاملة للاختبار<input id="examMax" type="number" min="1" max="1000" step="0.5" inputmode="decimal" placeholder="افتراضي: عدد الأسئلة" /></label>
@@ -1256,7 +1259,7 @@ function optionLabel(index) {
 const letters = ['أ', 'ب', 'ج', 'د', 'هـ', 'و'];
 const arabicNumber = new Intl.NumberFormat('ar-EG', { useGrouping: false });
 const initialTemplate = loadAnswerTemplate();
-let formFormat = { questionCount: 12, columns: 2, optionCount: 4, dynamic: true, code: initialTemplate?.code || createUniqueDesignCode() };
+let formFormat = { questionCount: 14, columns: 2, optionCount: 4, dynamic: true, code: initialTemplate?.code || createUniqueDesignCode() };
 const answerKey = Array(formFormat.questionCount).fill(null);
 const results = [];
 let nextResultId = 1;
