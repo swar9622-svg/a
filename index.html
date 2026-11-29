@@ -146,7 +146,7 @@ h1 em { color: var(--green); font-style: normal; }
 .stat.is-review strong { color: var(--amber); }
 .result-body { display: grid; grid-template-columns: 124px minmax(0,1fr); gap: 15px; padding: 15px 18px 18px; }
 .result-preview { width: 124px; height: auto; aspect-ratio: auto; object-fit: cover; object-position: center; background: #f5f6f3; border: 1px solid var(--line); border-radius: 9px; }
-.result-image-pair { display: flex; grid-column: 1 / -1; align-items: center; gap: 10px; min-width: 0; width: 100%; }
+.result-image-pair { display: flex; grid-column: 1 / -1; align-items: center; gap: 10px; min-width: 0; width: 100%; direction: ltr; }
 .result-image-pair img { cursor: zoom-in; }
 .student-info-preview { width: min(100%, 280px); height: auto; max-height: 124px; object-fit: contain; background: #f5f6f3; border: 1px solid var(--line); border-radius: 9px; }
 .answer-review { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 6px; align-content: start; }
@@ -1243,9 +1243,9 @@ function makePreview(rectified) {
 function makeStudentInfoPreview(rectified) {
   const headerOffset = Math.max(0, (rectified.width - 900) / 2);
   const sourceX = Math.max(0, Math.round(86 + headerOffset));
-  const sourceY = 20;
+  const sourceY = 24;
   const sourceRight = Math.min(rectified.width, Math.round(835 + headerOffset));
-  const sourceBottom = Math.min(rectified.height, 140);
+  const sourceBottom = Math.min(rectified.height, 132);
   const canvas = document.createElement('canvas');
   canvas.width = Math.max(1, sourceRight - sourceX);
   canvas.height = Math.max(1, sourceBottom - sourceY);
@@ -2432,7 +2432,7 @@ function renderResults() {
     studentInfoPreview.src = result.studentInfoPreview || result.preview;
     studentInfoPreview.alt = 'قصاصة الاسم والفصل';
     studentInfoPreview.addEventListener('click', () => openImageViewer(studentInfoPreview.currentSrc || studentInfoPreview.src));
-    imagePair.append(preview, studentInfoPreview);
+    imagePair.append(studentInfoPreview, preview);
     const reviewGrid = document.createElement('div');
     reviewGrid.className = 'answer-review';
     result.answers.forEach((row, index) => { if (row.requiresReview) reviewGrid.append(createAnswerCell(result, row, index, result.answerKey)); });
