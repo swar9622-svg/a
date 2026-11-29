@@ -2376,6 +2376,11 @@ window.addEventListener('beforeunload', stopCamera);
 renderKey();
 drawAnswerSheet(formPreview);
 
+
+// تسجيل العمل بدون إنترنت (يعمل عند الفتح من رابط https)
+if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
+  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+}
 </script>
 </body>
 </html>
