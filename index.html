@@ -271,6 +271,33 @@ h1 em { color: var(--green); font-style: normal; }
 .live-issue select{min-height:34px;font-size:14px}
 .live-tap{color:#cfe0d8;font-size:12px;margin:10px 0 0;text-align:center;width:100%;grid-row:2}
 .result-preview{object-fit:contain!important}
+
+/* ===== تحليل النتائج ===== */
+.results-actions { flex-wrap: wrap; }
+.analysis-overlay { position: fixed; inset: 0; z-index: 60; display: flex; align-items: flex-end; justify-content: center; background: #10201a99; padding: 0; }
+.analysis-overlay[hidden] { display: none; }
+.analysis-panel { width: 100%; max-width: 680px; max-height: 92vh; display: flex; flex-direction: column; background: var(--surface); border-radius: 20px 20px 0 0; padding: 18px 16px 16px; box-shadow: 0 -10px 40px #0003; }
+@media (min-width: 720px) { .analysis-overlay { align-items: center; padding: 20px; } .analysis-panel { border-radius: 20px; } }
+.analysis-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.analysis-head h2 { margin: 0; font-size: 19px; color: var(--ink); }
+.analysis-meta { margin: 6px 0 12px; color: var(--muted); font-size: 12px; line-height: 1.8; }
+.analysis-scroll { overflow: auto; border: 1px solid var(--line); border-radius: 12px; }
+.analysis-table { width: 100%; border-collapse: collapse; font-size: 14px; text-align: center; }
+.analysis-table th { position: sticky; top: 0; background: var(--green-wash); color: var(--green-dark); font-weight: 700; padding: 10px 6px; font-size: 12px; }
+.analysis-table td { padding: 8px 6px; border-top: 1px solid var(--line); }
+.analysis-table td:first-child { font-weight: 700; }
+.mastery-cell { display: flex; align-items: center; gap: 8px; justify-content: center; min-width: 120px; }
+.mastery-bar { flex: 1; height: 8px; background: #edf1ec; border-radius: 99px; overflow: hidden; max-width: 90px; }
+.mastery-bar i { display: block; height: 100%; border-radius: 99px; }
+.mastery-pct { min-width: 46px; padding: 3px 8px; border-radius: 99px; font-weight: 700; font-size: 13px; }
+.m-high { background: #dff1e8; color: #0b5d50; } .f-high { background: #1a9a7a; }
+.m-mid { background: #ffeed8; color: #a85a00; } .f-mid { background: #f08c1a; }
+.m-low { background: #fde4e1; color: #b3261e; } .f-low { background: #d9473d; }
+.analysis-meta { display: flex; flex-wrap: wrap; gap: 2px 16px; }
+.analysis-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 12px 0 0; font-size: 11px; color: var(--muted); }
+.analysis-legend span::before { content: ''; display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-inline-end: 5px; vertical-align: -1px; }
+.analysis-legend .l-high::before { background: #1a9a7a; } .analysis-legend .l-mid::before { background: #f08c1a; } .analysis-legend .l-low::before { background: #d9473d; }
+.analysis-actions { margin-top: 12px; display: flex; justify-content: flex-start; }
 </style>
 </head>
 <body>
@@ -408,11 +435,30 @@ h1 em { color: var(--green); font-style: normal; }
           </div>
           <div class="results-actions">
             <button id="printResults" class="button button-secondary" type="button">تصدير كل الأوراق PDF</button>
+            <button id="analyzeResults" class="button button-secondary" type="button">تحليل النتائج</button>
             <button id="clearResults" class="text-button" type="button">مسح النتائج</button>
           </div>
         </div>
         <div id="resultsList" class="results-list"></div>
       </section>
+
+      <div id="analysisOverlay" class="analysis-overlay" hidden role="dialog" aria-modal="true" aria-labelledby="analysisTitle">
+        <div class="analysis-panel">
+          <div class="analysis-head">
+            <h2 id="analysisTitle">تحليل النتائج</h2>
+            <button id="analysisClose" class="text-button" type="button">إغلاق</button>
+          </div>
+          <div id="analysisMeta" class="analysis-meta"></div>
+          <div class="analysis-scroll">
+            <table class="analysis-table">
+              <thead><tr><th>السؤال</th><th>صحيح</th><th>خطأ</th><th>نسبة الإتقان</th></tr></thead>
+              <tbody id="analysisBody"></tbody>
+            </table>
+          </div>
+          <div class="analysis-legend"><span class="l-high">٧٠٪ فأكثر</span><span class="l-mid">من ٥٠٪ إلى أقل من ٧٠٪</span><span class="l-low">أقل من ٥٠٪</span></div>
+          <div class="analysis-actions"><button id="analysisPdf" class="button button-primary" type="button">تصدير الجدول PDF</button></div>
+        </div>
+      </div>
 
       <section class="howto" aria-labelledby="howto-title">
         <div class="howto-mark" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
@@ -2376,6 +2422,205 @@ window.addEventListener('beforeunload', stopCamera);
 renderKey();
 drawAnswerSheet(formPreview);
 
+
+// ===== تحليل النتائج =====
+const analysisOverlay = document.getElementById('analysisOverlay');
+const analysisBody = document.getElementById('analysisBody');
+const analysisMeta = document.getElementById('analysisMeta');
+
+function masteryLevel(p) { return p >= 70 ? 'high' : p >= 50 ? 'mid' : 'low'; }
+const MASTERY_COLORS = { high: ['#dff1e8', '#0b5d50', '#1a9a7a'], mid: ['#ffeed8', '#a85a00', '#f08c1a'], low: ['#fde4e1', '#b3261e', '#d9473d'] };
+
+function computeAnalysis() {
+  const total = results.reduce((m, r) => Math.max(m, r.answerKey.length), 0);
+  const rows = [];
+  let unclear = 0, sumCorrect = 0, sumWrong = 0;
+  for (let i = 0; i < total; i++) {
+    let correct = 0, wrong = 0;
+    for (const r of results) {
+      if (i >= r.answerKey.length) continue;
+      const row = r.answers[i];
+      if (row?.requiresReview) { unclear++; continue; }
+      if (row?.answer !== null && row?.answer !== undefined && row.answer === r.answerKey[i]) correct++;
+      else wrong++;
+    }
+    const n = correct + wrong;
+    rows.push({ q: i + 1, correct, wrong, pct: n ? correct / n * 100 : 0, n });
+    sumCorrect += correct; sumWrong += wrong;
+  }
+  const avg = sumCorrect + sumWrong ? sumCorrect / (sumCorrect + sumWrong) * 100 : 0;
+  return { rows, papers: results.length, avg, unclear };
+}
+const pctText = p => `${arabicNumber.format(Math.round(p))}٪`;
+
+function openAnalysis() {
+  if (!results.length) { showToast('لا توجد أوراق مصححة لتحليلها.'); return; }
+  const a = computeAnalysis();
+  analysisBody.innerHTML = '';
+  for (const r of a.rows) {
+    const lvl = masteryLevel(r.pct);
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td>${arabicNumber.format(r.q)}</td><td>${arabicNumber.format(r.correct)}</td><td>${arabicNumber.format(r.wrong)}</td>` +
+      `<td><div class="mastery-cell"><span class="mastery-bar"><i class="f-${lvl}" style="width:${Math.round(r.pct)}%"></i></span><span class="mastery-pct m-${lvl}">${pctText(r.pct)}</span></div></td>`;
+    analysisBody.appendChild(tr);
+  }
+  const metaParts = [`عدد الأوراق: ${arabicNumber.format(a.papers)}`, `متوسط الإتقان: ${pctText(a.avg)}`, 'الإجابة الفارغة تُحسب خطأ'];
+  if (a.unclear) metaParts.push(`${arabicNumber.format(a.unclear)} إجابة غير واضحة لم تُحتسب`);
+  analysisMeta.innerHTML = '';
+  metaParts.forEach(t => { const sp = document.createElement('span'); sp.textContent = t; analysisMeta.appendChild(sp); });
+  analysisOverlay.hidden = false;
+}
+function closeAnalysis() { analysisOverlay.hidden = true; }
+
+async function composeAnalysisPages(a) {
+  const W = 1240, H = 1754, M = 70, ROW = 54, HEAD = 62;
+  const FONT = 'Tahoma, Arial, sans-serif';
+  const title = examTitleEl.value.trim();
+  const pages = [];
+  let idx = 0, pageNo = 0;
+  const cols = { q: W - M - 70, c: W - M - 280, w: W - M - 470, m: W - M - 790 }; // مراكز الأعمدة (من اليمين)
+  while (idx < a.rows.length || pageNo === 0) {
+    const c = document.createElement('canvas'); c.width = W; c.height = H;
+    const g = c.getContext('2d');
+    g.fillStyle = '#fff'; g.fillRect(0, 0, W, H);
+    g.direction = 'rtl'; g.textBaseline = 'middle';
+    let y;
+    if (pageNo === 0) {
+      g.fillStyle = '#e5f2ed'; g.fillRect(0, 0, W, 250);
+      g.textAlign = 'right'; g.fillStyle = '#202a27'; g.font = `bold 56px ${FONT}`;
+      g.fillText(title || 'تحليل نتائج الاختبار', W - M, 80);
+      g.fillStyle = '#0b5d50'; g.font = `bold 32px ${FONT}`;
+      g.fillText(title ? 'تحليل نتائج الاختبار' : 'جدول إتقان الأسئلة', W - M, 142);
+      g.fillStyle = '#6d7872'; g.font = `26px ${FONT}`;
+      g.fillText(`عدد الأوراق: ${arabicNumber.format(a.papers)}  ·  متوسط الإتقان: ${pctText(a.avg)}  ·  ${new Date().toLocaleDateString('ar-SA')}`, W - M, 200);
+      y = 290;
+    } else y = 90;
+    // رأس الجدول
+    g.fillStyle = '#e5f2ed'; g.fillRect(M, y, W - 2 * M, HEAD);
+    g.textAlign = 'center'; g.fillStyle = '#0b5d50'; g.font = `bold 28px ${FONT}`;
+    g.fillText('السؤال', cols.q, y + HEAD / 2); g.fillText('صحيح', cols.c, y + HEAD / 2);
+    g.fillText('خطأ', cols.w, y + HEAD / 2); g.fillText('نسبة الإتقان', cols.m, y + HEAD / 2);
+    y += HEAD;
+    const bottom = H - 150;
+    while (idx < a.rows.length && y + ROW <= bottom) {
+      const r = a.rows[idx], col = MASTERY_COLORS[masteryLevel(r.pct)];
+      if (idx % 2) { g.fillStyle = '#f7faf8'; g.fillRect(M, y, W - 2 * M, ROW); }
+      g.fillStyle = '#202a27'; g.font = `bold 28px ${FONT}`; g.textAlign = 'center';
+      g.fillText(arabicNumber.format(r.q), cols.q, y + ROW / 2);
+      g.font = `28px ${FONT}`;
+      g.fillText(arabicNumber.format(r.correct), cols.c, y + ROW / 2);
+      g.fillText(arabicNumber.format(r.wrong), cols.w, y + ROW / 2);
+      // شريط ونسبة
+      const barX = M + 20, barW = 280, barH = 14;
+      g.fillStyle = '#edf1ec'; g.fillRect(barX, y + ROW / 2 - barH / 2, barW, barH);
+      g.fillStyle = col[2]; g.fillRect(barX, y + ROW / 2 - barH / 2, barW * Math.min(1, r.pct / 100), barH);
+      const px = barX + barW + 80, pw = 110, ph = 38;
+      g.fillStyle = col[0];
+      g.beginPath(); g.roundRect(px - pw / 2, y + ROW / 2 - ph / 2, pw, ph, 19); g.fill();
+      g.fillStyle = col[1]; g.font = `bold 26px ${FONT}`;
+      g.fillText(pctText(r.pct), px, y + ROW / 2);
+      g.strokeStyle = '#e3e8e1'; g.lineWidth = 1;
+      g.beginPath(); g.moveTo(M, y + ROW); g.lineTo(W - M, y + ROW); g.stroke();
+      y += ROW; idx++;
+    }
+    pageNo++;
+    const last = idx >= a.rows.length;
+    if (last) {
+      // مفتاح الألوان
+      const items = [['high', '٧٠٪ فأكثر'], ['mid', 'من ٥٠٪ إلى أقل من ٧٠٪'], ['low', 'أقل من ٥٠٪']];
+      let lx = W - M; const ly = Math.min(y + 50, H - 100);
+      g.textAlign = 'right'; g.font = `24px ${FONT}`;
+      for (const [k, label] of items) {
+        g.fillStyle = MASTERY_COLORS[k][2]; g.beginPath(); g.arc(lx - 10, ly, 10, 0, Math.PI * 2); g.fill();
+        g.fillStyle = '#6d7872'; g.fillText(label, lx - 30, ly);
+        lx -= 30 + g.measureText(label).width + 40;
+      }
+      if (a.unclear) {
+        g.fillStyle = '#6d7872'; g.font = `22px ${FONT}`; g.textAlign = 'right';
+        g.fillText(`${arabicNumber.format(a.unclear)} إجابة غير واضحة لم تُحتسب. الإجابة الفارغة تُحسب خطأ.`, W - M, ly + 44);
+      }
+    }
+    g.fillStyle = '#9aa49e'; g.font = `22px ${FONT}`; g.textAlign = 'center';
+    g.fillText(arabicNumber.format(pageNo), W / 2, H - 50);
+    pages.push(c);
+    if (last) break;
+  }
+  return pages;
+}
+
+async function createAnalysisPdf(a) {
+  const pages = await composeAnalysisPages(a);
+  const objects = [];
+  const addObject = content => { objects.push(content); return objects.length; };
+  const fontObject = addObject('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>');
+  const refs = [];
+  pages.forEach((c, index) => {
+    const b = atob(c.toDataURL('image/jpeg', 0.92).split(',')[1]), bytes = new Uint8Array(b.length);
+    for (let i = 0; i < b.length; i++) bytes[i] = b.charCodeAt(i);
+    const imageObject = addObject({ dict: `<< /Type /XObject /Subtype /Image /Width ${c.width} /Height ${c.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${bytes.length} >>`, bytes });
+    const pw = c.width / 2, ph = c.height / 2;
+    const pageBytes = new TextEncoder().encode(`q ${pw} 0 0 ${ph} 0 0 cm /Im${index + 1} Do Q`);
+    const contentObject = addObject({ dict: `<< /Length ${pageBytes.length} >>`, bytes: pageBytes });
+    const pageObject = addObject(null);
+    refs.push({ pageObject, imageObject, contentObject, name: `Im${index + 1}`, pw, ph });
+  });
+  const pagesObject = addObject(null);
+  const catalogObject = addObject(null);
+  for (const p of refs) {
+    objects[p.pageObject - 1] = `<< /Type /Page /Parent ${pagesObject} 0 R /MediaBox [0 0 ${p.pw} ${p.ph}] /Resources << /Font << /F1 ${fontObject} 0 R >> /XObject << /${p.name} ${p.imageObject} 0 R >> >> /Contents ${p.contentObject} 0 R >>`;
+  }
+  objects[pagesObject - 1] = `<< /Type /Pages /Kids [${refs.map(p => `${p.pageObject} 0 R`).join(' ')}] /Count ${refs.length} >>`;
+  objects[catalogObject - 1] = `<< /Type /Catalog /Pages ${pagesObject} 0 R >>`;
+  const enc = new TextEncoder();
+  const chunks = ['%PDF-1.4\n%\xFF\xFF\xFF\xFF\n'];
+  const offsets = [0];
+  let byteLength = enc.encode(chunks[0]).length;
+  for (let i = 0; i < objects.length; i++) {
+    offsets.push(byteLength);
+    const object = objects[i], prefix = `${i + 1} 0 obj\n`;
+    if (typeof object === 'string') {
+      const chunk = `${prefix}${object}\nendobj\n`;
+      chunks.push(chunk); byteLength += enc.encode(chunk).length;
+    } else {
+      const header = `${prefix}${object.dict}\nstream\n`, footer = '\nendstream\nendobj\n';
+      chunks.push(header, object.bytes, footer);
+      byteLength += enc.encode(header).length + object.bytes.length + enc.encode(footer).length;
+    }
+  }
+  const xrefOffset = byteLength;
+  let xref = `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
+  for (let i = 1; i < offsets.length; i++) xref += `${String(offsets[i]).padStart(10, '0')} 00000 n \n`;
+  chunks.push(xref, `trailer\n<< /Size ${objects.length + 1} /Root ${catalogObject} 0 R >>\nstartxref\n${xrefOffset}\n%%EOF`);
+  return new Blob(chunks, { type: 'application/pdf' });
+}
+
+async function exportAnalysisPdf() {
+  if (!results.length) { showToast('لا توجد أوراق مصححة لتحليلها.'); return; }
+  try {
+    const blob = await createAnalysisPdf(computeAnalysis());
+    const filename = `results-analysis-${new Date().toISOString().slice(0, 10)}.pdf`;
+    if (window.showSaveFilePicker) {
+      const handle = await window.showSaveFilePicker({ suggestedName: filename, types: [{ description: 'ملف PDF', accept: { 'application/pdf': ['.pdf'] } }] });
+      const writable = await handle.createWritable();
+      await writable.write(blob); await writable.close();
+      showToast('تم حفظ ملف PDF بنجاح.');
+      return;
+    }
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url; link.download = filename; link.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1500);
+    showToast('تم تنزيل ملف PDF تلقائيًا.');
+  } catch (error) {
+    if (error?.name !== 'AbortError') showToast('تعذر حفظ ملف PDF. حاول مرة أخرى.');
+  }
+}
+
+document.getElementById('analyzeResults').addEventListener('click', openAnalysis);
+document.getElementById('analysisClose').addEventListener('click', closeAnalysis);
+document.getElementById('analysisPdf').addEventListener('click', exportAnalysisPdf);
+analysisOverlay.addEventListener('click', e => { if (e.target === analysisOverlay) closeAnalysis(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !analysisOverlay.hidden) closeAnalysis(); });
 
 // تسجيل العمل بدون إنترنت (يعمل عند الفتح من رابط https)
 if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
