@@ -1253,6 +1253,34 @@ function makeStudentInfoPreview(rectified) {
   return canvas.toDataURL('image/jpeg', 0.92);
 }
 
+function makeStudentCardPreview(rectified, questions) {
+  const valid = (questions || []).filter(question => Array.isArray(question.xs) && question.xs.length && Number.isFinite(question.y));
+  if (!valid.length) return makePreview(rectified);
+  const minX = Math.max(0, Math.floor(Math.min(...valid.flatMap(question => question.xs)) * rectified.width - 58));
+  const maxX = Math.min(rectified.width, Math.ceil(Math.max(...valid.flatMap(question => question.xs)) * rectified.width + 58));
+  const minY = Math.max(0, Math.floor(Math.min(...valid.map(question => question.y)) * PAGE_H - 55));
+  const maxY = Math.min(rectified.height, Math.ceil(Math.max(...valid.map(question => question.y)) * PAGE_H + 55));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, maxX - minX);
+  canvas.height = Math.max(1, maxY - minY);
+  canvas.getContext('2d').putImageData(rectified, -minX, -minY);
+  return canvas.toDataURL('image/jpeg', 0.92);
+}
+
+function cropStudentCardCanvas(canvas, questions) {
+  const valid = (questions || []).filter(question => Array.isArray(question.xs) && question.xs.length && Number.isFinite(question.y));
+  if (!valid.length) return canvas;
+  const minX = Math.max(0, Math.floor(Math.min(...valid.flatMap(question => question.xs)) * canvas.width - 58));
+  const maxX = Math.min(canvas.width, Math.ceil(Math.max(...valid.flatMap(question => question.xs)) * canvas.width + 58));
+  const minY = Math.max(0, Math.floor(Math.min(...valid.map(question => question.y)) * PAGE_H - 55));
+  const maxY = Math.min(canvas.height, Math.ceil(Math.max(...valid.map(question => question.y)) * PAGE_H + 55));
+  const cropped = document.createElement('canvas');
+  cropped.width = Math.max(1, maxX - minX);
+  cropped.height = Math.max(1, maxY - minY);
+  cropped.getContext('2d').drawImage(canvas, minX, minY, cropped.width, cropped.height, 0, 0, cropped.width, cropped.height);
+  return cropped;
+}
+
 async function processImageSource(source, format = {}) {
   let bitmap;
   if (source instanceof HTMLCanvasElement) {
@@ -1316,6 +1344,7 @@ async function processImageSource(source, format = {}) {
   return {
     answers: classifyRows(scores),
     preview: makePreview(rectified),
+    studentCardPreview: makeStudentCardPreview(rectified, scanQuestions),
     studentInfoPreview: makeStudentInfoPreview(rectified),
     markerCount: detection.candidates.length,
     gridCalibrated,
@@ -2423,9 +2452,9 @@ function renderResults() {
     imagePair.className = 'result-image-pair';
     const preview = document.createElement('img');
     preview.className = 'result-preview';
-    preview.src = result.preview;
-    annotateResult(result).then(c => { preview.src = c.toDataURL('image/jpeg', 0.8); }).catch(() => {});
-    preview.alt = 'معاينة مؤقتة للورقة بعد تقويم المنظور';
+    preview.src = result.studentCardPreview || result.preview;
+    annotateResult(result).then(c => { preview.src = cropStudentCardCanvas(c, result.questions).toDataURL('image/jpeg', 0.8); }).catch(() => {});
+    preview.alt = 'كرت إجابات الطالب';
     preview.addEventListener('click', () => openImageViewer(preview.currentSrc || preview.src));
     const studentInfoPreview = document.createElement('img');
     studentInfoPreview.className = 'student-info-preview';
