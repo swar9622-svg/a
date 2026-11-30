@@ -449,6 +449,7 @@ h1 em { color: var(--green); font-style: normal; }
         </div>
         <label class="bw-toggle"><input id="bwProcessing" type="checkbox" /> <span>معالجة الصورة بالأبيض والأسود</span></label>
         <label class="bw-toggle" style="margin-top:0"><input id="autoPickDarkest" type="checkbox" /> <span>اعتماد التظليل الأكبر أو الأغمق تلقائي</span></label>
+        <label class="bw-toggle" style="margin-top:0"><input id="skipBarcode" type="checkbox" /> <span>التصحيح بدون التحقق من الباركود</span></label>
 
         <div id="cameraStage" class="camera-stage" hidden>
           <video id="cameraVideo" autoplay muted playsinline aria-label="معاينة كاميرا تصوير ورقة الإجابة"></video>
@@ -1322,7 +1323,7 @@ async function processImageSource(source, format = {}) {
   const targetW = layout.legacy ? PAGE_W : Math.max(1, Math.round(layout.sheetWidth || PAGE_W));
   const targetH = layout.legacy ? PAGE_H : Math.max(1, Math.round(Math.min(PAGE_H, Math.ceil(layout.frame.bottom + 34))));
   let rectified = warpPerspective(sourceImage, width, height, detection.corners, targetW, targetH);
-  if (!layout.legacy) {
+  if (!layout.legacy && !document.getElementById('skipBarcode')?.checked) {
     let found = readBarcode(rectified);
     if (!found) {
       for (const corners of outerMarkerQuads(sourceImage, width, height)) {
@@ -1665,7 +1666,13 @@ function updateKeyState(rerenderResults = true) {
 }
 
 // ===== باركود النموذج: لا تُقبل أي صورة لا تحمل باركود النموذج الحالي =====
-const BARCODE = { module: 12, height: 44, bottomGap: 18 };
+const BARCODE = { x: 16, width: 26, maxModule: 7 };
+// طول الخانة يصغر في الأوراق القصيرة حتى يبقى الباركود بعيدًا عن المربعين الأسودين.
+function barcodeModule(height, count) {
+  const room = height * (MARKER_RATIO.bottomY - MARKER_RATIO.topY) - 48 - 20;
+  return Math.max(3, Math.min(BARCODE.maxModule, Math.floor(room / count)));
+}
+const barcodeCenterY = height => height * (MARKER_RATIO.topY + MARKER_RATIO.bottomY) / 2;
 const BARCODE_START = '1011', BARCODE_END = '1101';
 const toBits = (value, length) => value.toString(2).padStart(length, '0');
 function crc8(bits) {
@@ -1684,30 +1691,30 @@ function barcodeBits(code, layout) {
 }
 function drawBarcode(context, code, layout, width, height) {
   const bits = barcodeBits(code, layout);
-  const left = (width - bits.length * BARCODE.module) / 2, top = height - BARCODE.bottomGap - BARCODE.height;
+  const module = barcodeModule(height, bits.length), top = barcodeCenterY(height) - bits.length * module / 2;
   context.fillStyle = '#000';
-  for (let i = 0; i < bits.length; i++) if (bits[i] === '1') context.fillRect(left + i * BARCODE.module, top, BARCODE.module, BARCODE.height);
+  for (let i = 0; i < bits.length; i++) if (bits[i] === '1') context.fillRect(BARCODE.x, top + i * module, BARCODE.width, module);
 }
 // يعيد محتوى الباركود من الورقة بعد تقويمها، أو null إن لم يوجد باركود سليم.
 function readBarcode(image) {
   const { width, height, data } = image;
   const count = BARCODE_START.length + 48 + BARCODE_END.length;
-  const left = (width - count * BARCODE.module) / 2;
-  const middle = height - BARCODE.bottomGap - BARCODE.height / 2;
+  const module = barcodeModule(height, count);
   const gray = (x, y) => {
     x = Math.max(0, Math.min(width - 1, Math.round(x))); y = Math.max(0, Math.min(height - 1, Math.round(y)));
     const p = (y * width + x) * 4;
     return data[p] * 0.299 + data[p + 1] * 0.587 + data[p + 2] * 0.114;
   };
-  // نجرّب إزاحات وتغيّرات عرض بسيطة لتعويض عدم دقة تقويم الصورة.
-  for (const dy of [0, -5, 5, -10, 10, -15, 15]) for (const stretch of [1, 0.99, 1.01, 0.98, 1.02]) for (let dx = -12; dx <= 12; dx += 2) {
-    const step = BARCODE.module * stretch, start = width / 2 + dx - count * step / 2;
+  const center = BARCODE.x + BARCODE.width / 2, along = Math.max(1, module * 0.22);
+  // نجرّب إزاحات وتغيّرات طول بسيطة لتعويض عدم دقة تقويم الصورة.
+  for (const dx of [0, -4, 4, -8, 8, -12, 12]) for (const stretch of [1, 0.99, 1.01, 0.98, 1.02]) for (let dy = -12; dy <= 12; dy += 1) {
+    const step = module * stretch, start = barcodeCenterY(height) + dy - count * step / 2;
     const values = [];
     for (let i = 0; i < count; i++) {
-      const x = start + (i + 0.5) * step;
-      let sum = 0;
-      for (const ox of [-2, 0, 2]) for (const oy of [-6, 0, 6]) sum += gray(x + ox, middle + dy + oy);
-      values.push(sum / 9);
+      const y = start + (i + 0.5) * step, samples = [];
+      for (const ox of [-8, -4, 0, 4, 8]) for (const oy of [-along, 0, along]) samples.push(gray(center + dx + ox, y + oy));
+      // الوسيط يتجاهل خطوط القلم الرفيعة فوق الباركود.
+      values.push(samples.sort((a, b) => a - b)[7]);
     }
     // عتبة محلية من الأغمق والأفتح حول كل خانة حتى لا يؤثر الظل.
     const bits = values.map((value, i) => {
@@ -1729,7 +1736,7 @@ function readBarcode(image) {
   return null;
 }
 function barcodeProblem(found, code, layout) {
-  if (!found) return 'الصورة مرفوضة: لم يُقرأ باركود النموذج. صوّر ورقة الإجابة كاملة وبوضوح مع الباركود أسفلها.';
+  if (!found) return 'الصورة مرفوضة: لم يُقرأ باركود النموذج. صوّر ورقة الإجابة كاملة وبوضوح مع الباركود في جانبها الأيسر.';
   if (found.code !== String(code).padStart(8, '0') || found.questionCount !== layout.questionCount || found.columns !== layout.columns || found.optionCount !== layout.optionCount) {
     return 'الصورة مرفوضة: الباركود يخص نموذجًا آخر غير النموذج الحالي.';
   }
@@ -2919,7 +2926,7 @@ function examSnapshot(name) {
   return JSON.parse(JSON.stringify({
     type: 'sahih-exam', version: 1, name, savedAt: Date.now(),
     examTitle: examTitleEl.value, examMax: examMaxEl.value,
-    options: { sensitivity: sensitivityEl.value, captureAccuracy: captureAccuracy.value, bwProcessing: document.getElementById('bwProcessing').checked, autoPickDarkest: document.getElementById('autoPickDarkest').checked },
+    options: { sensitivity: sensitivityEl.value, captureAccuracy: captureAccuracy.value, bwProcessing: document.getElementById('bwProcessing').checked, autoPickDarkest: document.getElementById('autoPickDarkest').checked, skipBarcode: document.getElementById('skipBarcode').checked },
     format: formFormat, answerKey, template: localStorage.getItem('sahih-answer-template'),
     nextResultId, results,
   }));
@@ -2966,6 +2973,7 @@ async function restoreExam(data) {
   setSelect(captureAccuracy, opt.captureAccuracy);
   if (typeof opt.bwProcessing === 'boolean') document.getElementById('bwProcessing').checked = opt.bwProcessing;
   if (typeof opt.autoPickDarkest === 'boolean') document.getElementById('autoPickDarkest').checked = opt.autoPickDarkest;
+  document.getElementById('skipBarcode').checked = opt.skipBarcode === true;
   renderKey();
   drawAnswerSheet(formPreview);
   renderResults();
