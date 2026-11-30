@@ -1,4 +1,4 @@
-const CACHE = 'sahih-v9';
+const CACHE = 'sahih-v10';
 const FILES = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 
 self.addEventListener('install', e => {

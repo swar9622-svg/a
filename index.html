@@ -284,6 +284,15 @@ h1 em { color: var(--green); font-style: normal; }
 @media(max-width:520px){.result-body{grid-template-columns:minmax(0,1fr) 112px;gap:8px;padding:11px}.result-preview{width:112px;max-height:220px}.result-body .result-stats{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(2,minmax(0,1fr));gap:12px;max-height:220px}.result-body .result-stats .stat{padding:3px 2px}.result-body .result-stats .stat strong{font-size:14px}.result-body .result-stats .stat span{font-size:9px}.result-name-strip{max-height:105px}}
 
 
+/* قصاصة الاسم والفصل بكامل عرض البطاقة دون تمطيط */
+.result-body .result-name-strip{width:calc(100% + 16px);max-width:none;margin-inline:-8px;height:auto;max-height:none;aspect-ratio:73/10}
+/* خانات المراجعة: صف بعرض البطاقة كاملًا، بمسافة وفاصل بين الخانتين */
+.result-body .answer-review{grid-column:1/-1;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:21px;row-gap:10px}
+.result-body .answer-review .answer-cell{position:relative;gap:4px}
+.result-body .answer-review .answer-cell:nth-child(even)::before{content:"";position:absolute;top:2px;bottom:2px;right:-12px;width:2px;border-radius:2px;background:#9aa8a0}
+@media(min-width:760px){.result-body .answer-review{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+
 /* ===== تحليل النتائج ===== */
 .results-actions { flex-wrap: wrap; }
 .analysis-overlay { position: fixed; inset: 0; z-index: 60; display: flex; align-items: flex-end; justify-content: center; background: #10201a99; padding: 0; }
@@ -2361,9 +2370,15 @@ function openResultZoom(src){
 function makeNameStrip(src, body){
   if(body.querySelector('.result-name-strip')) return;
   const image=new Image(); image.onload=()=>{
-    const canvas=document.createElement('canvas'); const cropX=Math.round(image.naturalWidth*0.025), cropY=Math.round(image.naturalHeight*0.008), cropW=Math.round(image.naturalWidth*0.95), cropH=Math.max(1,Math.round(image.naturalHeight*0.135)); canvas.width=cropW; canvas.height=cropH;
-    canvas.getContext('2d').drawImage(image,cropX,cropY,cropW,cropH,0,0,cropW,cropH);
-    const strip=document.createElement('img'); strip.className='result-name-strip'; strip.alt='قصاصة الاسم والفصل'; strip.src=canvas.toDataURL('image/jpeg',0.9);
+    // حدود القص بإحداثيات الورقة نفسها: من يسار مربع الفصل إلى يمين كلمة «الاسم».
+    // المربعات السوداء تنتهي عند x≈48 وتبدأ عند x≈العرض−48، فيبقى القص بعيدًا عنها.
+    const offset=(image.naturalWidth-900)/2;
+    const cropX=Math.round(offset+94), cropY=30, cropW=730, cropH=100;
+    // تكبير القصاصة لتبقى واضحة على الشاشة.
+    const zoom=2, canvas=document.createElement('canvas'); canvas.width=cropW*zoom; canvas.height=cropH*zoom;
+    const context=canvas.getContext('2d'); context.imageSmoothingQuality='high';
+    context.drawImage(image,cropX,cropY,cropW,cropH,0,0,canvas.width,canvas.height);
+    const strip=document.createElement('img'); strip.className='result-name-strip'; strip.alt='قصاصة الاسم والفصل'; strip.src=canvas.toDataURL('image/jpeg',0.92);
     body.append(strip);
   }; image.src=src;
 }
