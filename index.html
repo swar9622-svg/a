@@ -677,6 +677,29 @@ function pickMarkerQuad(candidates, width, height, expectedAspect) {
   return { tl: cyc[choice], tr: cyc[(choice + 1) % 4], br: cyc[(choice + 2) % 4], bl: cyc[(choice + 3) % 4] };
 }
 
+// احتياط عندما تُلتقط دوائر مظللة على أنها علامات: العلامات الحقيقية هي الأبعد نحو الزوايا.
+function outerMarkerQuads(imageData, width, height) {
+  const length = width * height;
+  const gray = buildGray(imageData, length);
+  const quads = [];
+  for (const limit of [0, 105, 140]) {
+    let foreground;
+    if (!limit) foreground = adaptiveForeground(gray, width, height);
+    else { foreground = new Uint8Array(length); for (let i = 0; i < length; i++) foreground[i] = gray[i] < limit ? 1 : 0; }
+    const pool = extractSquareCandidates(foreground, width, height);
+    if (pool.length < 4) continue;
+    const pick = value => pool.reduce((best, point) => (value(point) > value(best) ? point : best));
+    // ترتيبان: للورقة المعتدلة، وللورقة المائلة بزاوية كبيرة.
+    const upright = [pick(p => -p.x - p.y), pick(p => p.x - p.y), pick(p => p.x + p.y), pick(p => p.y - p.x)];
+    const turned = [pick(p => -p.x), pick(p => -p.y), pick(p => p.x), pick(p => p.y)];
+    for (const cyc of [upright, turned]) {
+      if (new Set(cyc).size < 4 || !isConvexQuad(cyc)) continue;
+      for (let r = 0; r < 4; r++) quads.push({ tl: cyc[r], tr: cyc[(r + 1) % 4], br: cyc[(r + 2) % 4], bl: cyc[(r + 3) % 4] });
+    }
+  }
+  return quads;
+}
+
 function detectFiducials(imageData, width, height, expectedAspect = 0) {
   const length = width * height;
   if (length < 100) return { ok: false, reason: 'الصورة صغيرة جدًا.' };
@@ -1299,6 +1322,21 @@ async function processImageSource(source, format = {}) {
   const targetW = layout.legacy ? PAGE_W : Math.max(1, Math.round(layout.sheetWidth || PAGE_W));
   const targetH = layout.legacy ? PAGE_H : Math.max(1, Math.round(Math.min(PAGE_H, Math.ceil(layout.frame.bottom + 34))));
   let rectified = warpPerspective(sourceImage, width, height, detection.corners, targetW, targetH);
+  if (!layout.legacy) {
+    let found = readBarcode(rectified);
+    if (!found) {
+      for (const corners of outerMarkerQuads(sourceImage, width, height)) {
+        const side = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+        const ratio = (side(corners.tl, corners.tr) + side(corners.bl, corners.br)) / (side(corners.tl, corners.bl) + side(corners.tr, corners.br));
+        if (Math.abs(Math.log(ratio / aspect)) > 0.3) continue;
+        const candidate = warpPerspective(sourceImage, width, height, corners, targetW, targetH);
+        found = readBarcode(candidate);
+        if (found) { rectified = candidate; break; }
+      }
+    }
+    const problem = barcodeProblem(found, format.code, layout);
+    if (problem) { const error = new Error(problem); error.rejected = true; throw error; }
+  }
   if (document.getElementById('bwProcessing')?.checked) rectified = applyBlackWhite(rectified);
   let questions = layout.questions;
   let gridCalibrated = true;
@@ -1367,7 +1405,18 @@ function optionLabel(index) {
 const letters = ['أ', 'ب', 'ج', 'د', 'هـ', 'و'];
 const arabicNumber = new Intl.NumberFormat('ar-EG', { useGrouping: false });
 const initialTemplate = loadAnswerTemplate();
-let formFormat = { questionCount: 14, columns: 2, optionCount: 4, dynamic: true, code: initialTemplate?.code || createUniqueDesignCode() };
+let formFormat = { questionCount: initialTemplate?.questionCount || 14, columns: initialTemplate?.columns || 2, optionCount: initialTemplate?.optionCount || 4, dynamic: true, code: initialTemplate?.code || createUniqueDesignCode() };
+function designCodeFor(format) {
+  let map = {};
+  try { map = JSON.parse(localStorage.getItem('sahih-format-codes') || '{}'); } catch (_) {}
+  const layout = getQuestionLayout(format);
+  const key = [layout.questionCount, layout.columns, layout.optionCount].join('-');
+  if (!map[key] || (format.code && map[key] !== format.code)) {
+    map[key] = format.code || createUniqueDesignCode();
+    try { localStorage.setItem('sahih-format-codes', JSON.stringify(map)); } catch (_) {}
+  }
+  return map[key];
+}
 const answerKey = Array(formFormat.questionCount).fill(null);
 const results = [];
 let nextResultId = 1;
@@ -1615,6 +1664,78 @@ function updateKeyState(rerenderResults = true) {
   }
 }
 
+// ===== باركود النموذج: لا تُقبل أي صورة لا تحمل باركود النموذج الحالي =====
+const BARCODE = { module: 12, height: 44, bottomGap: 18 };
+const BARCODE_START = '1011', BARCODE_END = '1101';
+const toBits = (value, length) => value.toString(2).padStart(length, '0');
+function crc8(bits) {
+  let crc = 0xff;
+  for (const bit of bits) {
+    const high = ((crc >> 7) & 1) ^ Number(bit);
+    crc = (crc << 1) & 0xff;
+    if (high) crc ^= 0x07;
+  }
+  return crc;
+}
+// المحتوى: رقم التصميم (٨ أرقام) وعدد الأسئلة والأعمدة والخيارات، ثم خانة تحقق.
+function barcodeBits(code, layout) {
+  const data = toBits(Number(code), 27) + toBits(layout.questionCount, 7) + toBits(layout.columns, 3) + toBits(layout.optionCount, 3);
+  return BARCODE_START + data + toBits(crc8(data), 8) + BARCODE_END;
+}
+function drawBarcode(context, code, layout, width, height) {
+  const bits = barcodeBits(code, layout);
+  const left = (width - bits.length * BARCODE.module) / 2, top = height - BARCODE.bottomGap - BARCODE.height;
+  context.fillStyle = '#000';
+  for (let i = 0; i < bits.length; i++) if (bits[i] === '1') context.fillRect(left + i * BARCODE.module, top, BARCODE.module, BARCODE.height);
+}
+// يعيد محتوى الباركود من الورقة بعد تقويمها، أو null إن لم يوجد باركود سليم.
+function readBarcode(image) {
+  const { width, height, data } = image;
+  const count = BARCODE_START.length + 48 + BARCODE_END.length;
+  const left = (width - count * BARCODE.module) / 2;
+  const middle = height - BARCODE.bottomGap - BARCODE.height / 2;
+  const gray = (x, y) => {
+    x = Math.max(0, Math.min(width - 1, Math.round(x))); y = Math.max(0, Math.min(height - 1, Math.round(y)));
+    const p = (y * width + x) * 4;
+    return data[p] * 0.299 + data[p + 1] * 0.587 + data[p + 2] * 0.114;
+  };
+  // نجرّب إزاحات وتغيّرات عرض بسيطة لتعويض عدم دقة تقويم الصورة.
+  for (const dy of [0, -5, 5, -10, 10, -15, 15]) for (const stretch of [1, 0.99, 1.01, 0.98, 1.02]) for (let dx = -12; dx <= 12; dx += 2) {
+    const step = BARCODE.module * stretch, start = width / 2 + dx - count * step / 2;
+    const values = [];
+    for (let i = 0; i < count; i++) {
+      const x = start + (i + 0.5) * step;
+      let sum = 0;
+      for (const ox of [-2, 0, 2]) for (const oy of [-6, 0, 6]) sum += gray(x + ox, middle + dy + oy);
+      values.push(sum / 9);
+    }
+    // عتبة محلية من الأغمق والأفتح حول كل خانة حتى لا يؤثر الظل.
+    const bits = values.map((value, i) => {
+      const near = values.slice(Math.max(0, i - 8), i + 9);
+      const low = Math.min(...near), high = Math.max(...near);
+      if (high - low < 45) return value < 110 ? '1' : '0';
+      return value < (low + high) / 2 ? '1' : '0';
+    }).join('');
+    if (!bits.startsWith(BARCODE_START) || !bits.endsWith(BARCODE_END)) continue;
+    const payload = bits.slice(4, 44);
+    if (crc8(payload) !== parseInt(bits.slice(44, 52), 2)) continue;
+    return {
+      code: String(parseInt(payload.slice(0, 27), 2)).padStart(8, '0'),
+      questionCount: parseInt(payload.slice(27, 34), 2),
+      columns: parseInt(payload.slice(34, 37), 2),
+      optionCount: parseInt(payload.slice(37, 40), 2),
+    };
+  }
+  return null;
+}
+function barcodeProblem(found, code, layout) {
+  if (!found) return 'الصورة مرفوضة: لم يُقرأ باركود النموذج. صوّر ورقة الإجابة كاملة وبوضوح مع الباركود أسفلها.';
+  if (found.code !== String(code).padStart(8, '0') || found.questionCount !== layout.questionCount || found.columns !== layout.columns || found.optionCount !== layout.optionCount) {
+    return 'الصورة مرفوضة: الباركود يخص نموذجًا آخر غير النموذج الحالي.';
+  }
+  return '';
+}
+
 function drawAnswerSheet(canvas, scale = 1) {
   const layout = getQuestionLayout(formFormat);
   const width = layout.sheetWidth || 900;
@@ -1657,16 +1778,6 @@ function drawAnswerSheet(canvas, scale = 1) {
   context.textAlign = 'center';
 
   // Frame is drawn after layout so it can hug the actual question grid.
-  // كود التصميم: عموديًا في الهامش الأيسر بين علامتي التسجيل.
-  context.save();
-  context.translate(34, height / 2);
-  context.rotate(-Math.PI / 2);
-  context.direction = 'ltr';
-  context.fillStyle = '#586a62';
-  context.font = 'bold 18px Tahoma, Arial, sans-serif';
-  context.fillText(String(formFormat.code || ''), 0, 0);
-  context.restore();
-
   if (layout.legacy) {
     context.strokeStyle = '#293b34';
     context.lineWidth = 2.5;
@@ -1746,6 +1857,8 @@ function drawAnswerSheet(canvas, scale = 1) {
     });
   }
 
+  if (!layout.legacy) drawBarcode(context, formFormat.code, layout, width, height);
+
   // Registration squares remain at the exact coordinates used by the scanner.
   context.fillStyle = '#000';
   const markerSize = 48;
@@ -1774,7 +1887,8 @@ function updateBuilderFormat() {
   if (changed) {
     const oldKey = [...answerKey];
     stopCamera();
-    nextFormat.code = createUniqueDesignCode();
+    designCodeFor(formFormat);
+    nextFormat.code = designCodeFor({ ...nextFormat, code: '' });
     formFormat = nextFormat;
     answerKey.splice(0, answerKey.length, ...Array.from({ length: nextFormat.questionCount }, (_, i) => oldKey[i] != null && oldKey[i] < nextFormat.optionCount ? oldKey[i] : null));
     renderKey();
@@ -2241,7 +2355,14 @@ function captureFromCamera(stableFrame) {
   if (cameraMode === 'key') { stopCamera(); processAnswerKeySource(canvas); return; }
   livePaused = true;
   clearTimeout(cameraTimer);
-  processSource(canvas, true).finally(() => { if (!liveOpen) { livePaused = false; needsNewSheet = false; resetCaptureStability(); } });
+  processSource(canvas, true).then(rejection => {
+    const resume = () => { if (!liveOpen) { livePaused = false; needsNewSheet = false; resetCaptureStability(); } };
+    if (!rejection) { resume(); return; }
+    // تبقى رسالة الرفض ظاهرة قليلًا قبل أن تعود الكاميرا للالتقاط.
+    cameraStatus.textContent = rejection;
+    showToast(rejection);
+    window.setTimeout(resume, 3000);
+  });
 }
 
 async function processAnswerKeySource(source) {
@@ -2299,6 +2420,7 @@ async function processSource(source, live = false) {
     if (live && activeStream) showLiveResult(results[0]);
     else resultsSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
   } catch (error) {
+    if (error?.rejected) { showMessage(error.message, 'error'); return error.message; }
     showMessage(error?.message || 'تعذرت قراءة الصورة. تأكد من وضوح العلامات وجرب صورة أخرى.', 'error');
   } finally {
     setBusy(false);
@@ -2313,10 +2435,12 @@ async function processFiles(files) {
     return;
   }
   if (imageFiles.length > 1) showMessage(`سيجري تصحيح ${arabicNumber.format(imageFiles.length)} صور بالتتابع.`, 'info');
+  let rejected = 0;
   for (let index = 0; index < imageFiles.length; index++) {
     if (index > 0) showMessage(`جاري تصحيح الصورة ${arabicNumber.format(index + 1)} من ${arabicNumber.format(imageFiles.length)}…`, 'info');
-    await processSource(imageFiles[index]);
+    if (await processSource(imageFiles[index])) rejected++;
   }
+  if (rejected && imageFiles.length > 1) showMessage(`رُفضت ${arabicNumber.format(rejected)} من ${arabicNumber.format(imageFiles.length)} صور بسبب الباركود.`, 'error');
 }
 
 function createAnswerCell(result, row, index, key) {
@@ -2552,6 +2676,11 @@ document.getElementById('clearResults').addEventListener('click', () => {
 });
 window.addEventListener('pagehide', stopCamera);
 window.addEventListener('beforeunload', stopCamera);
+renderKey();
+questionCountInput.value = String(formFormat.questionCount);
+columnCountInput.value = String(formFormat.columns);
+optionCountInput.value = String(formFormat.optionCount);
+if (answerKey.length !== formFormat.questionCount) answerKey.splice(0, answerKey.length, ...Array(formFormat.questionCount).fill(null));
 renderKey();
 drawAnswerSheet(formPreview);
 
