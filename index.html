@@ -145,7 +145,7 @@ h1 em { color: var(--green); font-style: normal; }
 .stat.is-wrong strong { color: var(--red); }
 .stat.is-review strong { color: var(--amber); }
 .result-body { display: grid; grid-template-columns: 124px minmax(0,1fr); gap: 15px; padding: 15px 18px 18px; }
-.result-preview { cursor: zoom-in; width: 124px; height: auto; aspect-ratio: auto; object-fit: cover; object-position: center; background: #f5f6f3; border: 1px solid var(--line); border-radius: 9px; }
+.result-preview { width: 124px; height: auto; aspect-ratio: auto; object-fit: cover; object-position: center; background: #f5f6f3; border: 1px solid var(--line); border-radius: 9px; }
 .answer-review { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 6px; align-content: start; }
 .answer-cell { min-width: 0; display: flex; align-items: center; gap: 5px; padding: 6px 5px; border-radius: 8px; background: #f7f8f6; border: 1px solid #eef0ed; }
 .answer-cell.needs-review { background: #fffaf0; border-color: #f2dfb9; }
@@ -266,23 +266,20 @@ h1 em { color: var(--green); font-style: normal; }
 .live-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
 .live-actions button{min-height:42px;padding:7px 9px;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--ink);font:inherit;font-size:12px;font-weight:700;cursor:pointer}
 .live-actions .live-retake{color:var(--red);border-color:#f0d5ce;background:#fff8f6}
-
-/* نافذة عرض الورقة المصححة */
-.corrected-view{position:fixed;inset:0;z-index:80;background:#101715ed;display:flex;align-items:center;justify-content:center;padding:12px;overflow:auto;cursor:pointer}
-.corrected-view[hidden]{display:none}
-.corrected-view-inner{width:min(1500px,100%);max-height:96vh;overflow:auto;background:#fff;border-radius:16px;padding:12px;cursor:default;display:grid;grid-template-columns:minmax(190px,26%) minmax(0,1fr);gap:12px;align-items:start}
-.corrected-namecrop{width:100%;height:auto;object-fit:contain;border:1px solid #d9e1dc;border-radius:9px;position:sticky;top:8px;background:#f5f7f5}
-.corrected-full{width:100%;height:auto;object-fit:contain;border:1px solid #d9e1dc;border-radius:9px}
-.corrected-table{grid-column:1/-1;display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:6px}
-.corrected-row{display:flex;justify-content:space-between;gap:6px;padding:7px;border-radius:8px;background:#f3f6f4;font-size:12px;direction:rtl}
-.corrected-row.good{background:#e7f5ee;color:#08765b}.corrected-row.bad{background:#fff0ec;color:#b83e32}.corrected-row.review{background:#fff5dc;color:#936319}
-@media(max-width:600px){.corrected-view-inner{grid-template-columns:1fr}.corrected-namecrop{position:static;max-width:100%;width:100%;max-height:140px;object-fit:cover;object-position:top}.corrected-table{grid-column:1}}
-
 .live-issue{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 10px;border-radius:9px;background:var(--red-wash)}
 .live-issue.rv{background:var(--amber-wash)}
 .live-issue select{min-height:34px;font-size:14px}
 .live-tap{color:#cfe0d8;font-size:12px;margin:10px 0 0;text-align:center;width:100%;grid-row:2}
 .result-preview{object-fit:contain!important}
+/* تخطيط بطاقة النتيجة: قص الاسم والفصل، معاينة الورقة، والإحصاءات */
+.result-body{display:grid;grid-template-columns:minmax(0,1fr) 124px;grid-template-areas:"name name" "preview stats";gap:10px;padding:12px 18px 18px;align-items:start}
+.result-preview{grid-area:preview;width:124px;max-height:260px;height:auto;object-fit:contain!important;cursor:zoom-in;border:1px solid var(--line);border-radius:9px}
+.result-body .result-stats{grid-area:stats;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.result-name-strip{grid-area:name;width:100%;display:block;object-fit:contain;background:#f5f6f3;border-radius:0;border:0;max-height:95px}
+.result-zoom-overlay{position:fixed;inset:0;z-index:100;background:#000e;display:flex;align-items:center;justify-content:center;padding:12px;cursor:zoom-out}
+.result-zoom-overlay img{max-width:100%;max-height:100%;object-fit:contain;cursor:default}
+@media(max-width:520px){.result-body{grid-template-columns:minmax(0,1fr) 112px;gap:8px;padding:11px}.result-preview{width:112px;max-height:220px}.result-body .result-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.result-name-strip{max-height:80px}}
+
 
 /* ===== تحليل النتائج ===== */
 .results-actions { flex-wrap: wrap; }
@@ -524,7 +521,6 @@ h1 em { color: var(--green); font-style: normal; }
 
     <footer class="footer"><span>صحّح</span><span class="footer-separator">·</span><span>تصحيح محلي، بلا أثر.</span></footer>
   </div>
-  <div id="correctedView" class="corrected-view" hidden><div id="correctedViewInner" class="corrected-view-inner"></div></div>
   <div id="liveResult" class="live-result" hidden><div id="liveCard" class="live-card"></div><p class="live-tap">المس أي مكان للعودة للكاميرا</p></div>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
   <script>
@@ -1402,8 +1398,6 @@ const captureNow = document.getElementById('captureNow');
 const scanMessage = document.getElementById('scanMessage');
 const resultsSection = document.getElementById('resultsSection');
 const resultsList = document.getElementById('resultsList');
-const correctedViewEl=document.getElementById('correctedView');
-const correctedViewInner=document.getElementById('correctedViewInner');
 const sensitivityEl = document.getElementById('sensitivity');
 const examTitleEl = document.getElementById('examTitle');
 const examMaxEl = document.getElementById('examMax');
@@ -2355,31 +2349,21 @@ function createAnswerCell(result, row, index, key) {
   return cell;
 }
 
-
-async function showCorrectedSheet(result){
-  correctedViewInner.innerHTML=''; correctedViewEl.hidden=false;
-  const annotated=await annotateResult(result);
-  const full=document.createElement('img');full.className='corrected-full';full.alt='الورقة كاملة بعد التصحيح';full.src=annotated.toDataURL('image/jpeg',0.92);
-  const crop=document.createElement('canvas');
-  // قص الجزء العلوي الذي يحتوي حقلي الاسم والفصل فقط
-  crop.width=annotated.width;crop.height=Math.max(1,Math.round(annotated.height*0.16));
-  crop.getContext('2d').drawImage(annotated,0,0,annotated.width,crop.height,0,0,crop.width,crop.height);
-  const cropImg=document.createElement('img');cropImg.className='corrected-namecrop';cropImg.alt='الاسم والفصل';cropImg.src=crop.toDataURL('image/jpeg',0.9);
-  correctedViewInner.append(cropImg,full);
-  const table=document.createElement('div');table.className='corrected-table';
-  result.answers.forEach((row,i)=>{
-    const key=result.answerKey[i], ans=row.answer;
-    const state=row.requiresReview?'review':(ans===key?'good':(ans===null||ans===undefined?'review':'bad'));
-    const el=document.createElement('div');el.className='corrected-row '+state;
-    const answerText=row.requiresReview?'غير واضح':(ans===null||ans===undefined?'فارغ':letters[ans]);
-    const keyText=key===null||key===undefined?'—':letters[key];
-    el.textContent=`س${arabicNumber.format(i+1)} · إجابة ${answerText} · مفتاح ${keyText}`;
-    table.append(el);
-  });
-  correctedViewInner.append(table);
+function openResultZoom(src){
+  const overlay=document.createElement('div'); overlay.className='result-zoom-overlay';
+  const image=document.createElement('img'); image.src=src; image.alt='ورقة الإجابة كاملة مع الاسم والفصل وجدول الخيارات والتصحيح';
+  overlay.append(image); overlay.addEventListener('click',()=>overlay.remove());
+  document.body.append(overlay);
 }
-correctedViewEl.addEventListener('click',e=>{if(!e.target.closest('.corrected-view-inner'))correctedViewEl.hidden=true;});
-correctedViewInner.addEventListener('click',e=>e.stopPropagation());
+function makeNameStrip(src, body){
+  if(body.querySelector('.result-name-strip')) return;
+  const image=new Image(); image.onload=()=>{
+    const canvas=document.createElement('canvas'); canvas.width=image.naturalWidth; canvas.height=Math.max(1,Math.round(image.naturalHeight*0.14));
+    canvas.getContext('2d').drawImage(image,0,0,image.naturalWidth,canvas.height,0,0,canvas.width,canvas.height);
+    const strip=document.createElement('img'); strip.className='result-name-strip'; strip.alt='قصاصة الاسم والفصل'; strip.src=canvas.toDataURL('image/jpeg',0.9);
+    body.append(strip);
+  }; image.src=src;
+}
 
 function renderResults() {
   resultsSection.hidden = results.length === 0;
@@ -2425,12 +2409,19 @@ function renderResults() {
 
     const body = document.createElement('div');
     body.className = 'result-body';
+    // نقل إحصاءات الإجابات إلى الجانب الأيسر من مصغر الورقة
+    stats.className = 'result-stats';
+    body.append(stats);
     const preview = document.createElement('img');
     preview.className = 'result-preview';
     preview.src = result.preview;
-    annotateResult(result).then(c => { preview.src = c.toDataURL('image/jpeg', 0.8); }).catch(() => {});
-    preview.alt = 'معاينة الورقة بعد التصحيح — اضغط للتكبير';
-    preview.addEventListener('click',()=>showCorrectedSheet(result));
+    preview.alt = 'ورقة الإجابة بعد التصحيح — اضغط للتكبير';
+    preview.addEventListener('click', () => openResultZoom(preview.src));
+    annotateResult(result).then(c => {
+      preview.src = c.toDataURL('image/jpeg', 0.8);
+      makeNameStrip(preview.src, body);
+    }).catch(() => makeNameStrip(preview.src, body));
+    body.append(preview);
     const reviewGrid = document.createElement('div');
     reviewGrid.className = 'answer-review';
     result.answers.forEach((row, index) => { if (row.requiresReview) reviewGrid.append(createAnswerCell(result, row, index, result.answerKey)); });
@@ -2439,8 +2430,8 @@ function renderResults() {
       note.className = 'review-note';
       note.textContent = 'القيمة (؟) تعني قراءة غير مؤكدة. اختر الإجابة من القائمة أو اتركها فارغة إذا لم تُحدّد إجابة.';
       reviewGrid.append(note);
+      body.append(reviewGrid);
     }
-    if (grade.review) body.append(preview, reviewGrid); else body.append(preview);
 
     const actions = document.createElement('div');
     actions.className = 'result-actions';
@@ -2454,7 +2445,7 @@ function renderResults() {
       renderResults();
     });
     actions.append(remove);
-    card.append(top, stats, body, actions);
+    card.append(top, body, actions);
     resultsList.append(card);
   }
   updateAvg();
