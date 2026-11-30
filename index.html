@@ -274,14 +274,14 @@ h1 em { color: var(--green); font-style: normal; }
 /* تخطيط بطاقة النتيجة: قص الاسم والفصل، معاينة الورقة، والإحصاءات */
 .result-body{display:grid;grid-template-columns:minmax(0,1fr) 124px;grid-template-areas:"name name" "preview stats";gap:10px;padding:12px 18px 18px;align-items:start}
 .result-preview{grid-area:preview;width:124px;max-height:260px;height:auto;object-fit:contain!important;cursor:zoom-in;border:1px solid var(--line);border-radius:9px}
-.result-body .result-stats{grid-area:stats;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(2,minmax(0,1fr));gap:9px;border:0;border-radius:0;overflow:visible;align-self:stretch;min-height:0;height:100%;max-height:260px}
-.result-body .result-stats .stat{border:1px solid var(--line);border-radius:9px;background:var(--surface);padding:5px 4px;display:flex;flex-direction:column;justify-content:center;align-items:center;min-height:0;overflow:hidden}
+.result-body .result-stats{grid-area:stats;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(2,minmax(0,1fr));gap:12px;border:0;border-radius:0;overflow:visible;align-self:stretch;min-height:0;height:100%;max-height:260px}
+.result-body .result-stats .stat{border:1px solid var(--line);border-radius:9px;background:var(--surface);padding:4px 3px;display:flex;flex-direction:column;justify-content:center;align-items:center;min-height:0;overflow:hidden}
 .result-body .result-stats .stat strong{font-size:15px;line-height:1.15}
 .result-body .result-stats .stat span{font-size:10px;margin-top:2px;line-height:1.2}
 .result-name-strip{grid-area:name;width:100%;display:block;object-fit:fill;background:transparent;border-radius:0;border:0;max-height:110px}
 .result-zoom-overlay{position:fixed;inset:0;z-index:100;background:#000e;display:flex;align-items:center;justify-content:center;padding:12px;cursor:zoom-out}
 .result-zoom-overlay img{max-width:100%;max-height:100%;object-fit:contain;cursor:default}
-@media(max-width:520px){.result-body{grid-template-columns:minmax(0,1fr) 112px;gap:8px;padding:11px}.result-preview{width:112px;max-height:220px}.result-body .result-stats{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(2,minmax(0,1fr));gap:9px;max-height:220px}.result-body .result-stats .stat{padding:3px 2px}.result-body .result-stats .stat strong{font-size:14px}.result-body .result-stats .stat span{font-size:9px}.result-name-strip{max-height:105px}}
+@media(max-width:520px){.result-body{grid-template-columns:minmax(0,1fr) 112px;gap:8px;padding:11px}.result-preview{width:112px;max-height:220px}.result-body .result-stats{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(2,minmax(0,1fr));gap:12px;max-height:220px}.result-body .result-stats .stat{padding:3px 2px}.result-body .result-stats .stat strong{font-size:14px}.result-body .result-stats .stat span{font-size:9px}.result-name-strip{max-height:105px}}
 
 
 /* ===== تحليل النتائج ===== */
@@ -2361,7 +2361,7 @@ function openResultZoom(src){
 function makeNameStrip(src, body){
   if(body.querySelector('.result-name-strip')) return;
   const image=new Image(); image.onload=()=>{
-    const canvas=document.createElement('canvas'); const cropX=Math.round(image.naturalWidth*0.055), cropY=Math.round(image.naturalHeight*0.018), cropW=Math.round(image.naturalWidth*0.89), cropH=Math.max(1,Math.round(image.naturalHeight*0.115)); canvas.width=cropW; canvas.height=cropH;
+    const canvas=document.createElement('canvas'); const cropX=Math.round(image.naturalWidth*0.025), cropY=Math.round(image.naturalHeight*0.008), cropW=Math.round(image.naturalWidth*0.95), cropH=Math.max(1,Math.round(image.naturalHeight*0.135)); canvas.width=cropW; canvas.height=cropH;
     canvas.getContext('2d').drawImage(image,cropX,cropY,cropW,cropH,0,0,cropW,cropH);
     const strip=document.createElement('img'); strip.className='result-name-strip'; strip.alt='قصاصة الاسم والفصل'; strip.src=canvas.toDataURL('image/jpeg',0.9);
     body.append(strip);
